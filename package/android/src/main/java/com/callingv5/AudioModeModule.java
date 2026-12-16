@@ -22,6 +22,9 @@ import android.content.Context;
 import android.media.AudioManager;
 import android.os.Build;
 
+import androidx.annotation.Nullable;
+
+
 import com.cometchat.calls.utils.CometChatLogger;
 import com.facebook.react.bridge.Arguments;
 import com.facebook.react.bridge.Promise;
@@ -283,11 +286,13 @@ class AudioModeModule extends ReactContextBaseJavaModule {
      * Public method to set the current audio mode.
      *
      * @param mode the desired audio mode.
+     * @param initialDevice the device to route to in the same step, or
+     * {@code null} to keep the current choice. Ignored when not available.
      * @param promise a {@link Promise} which will be resolved if the audio mode
      * could be updated successfully, and it will be rejected otherwise.
      */
     @ReactMethod
-    public void setMode(final int mode, final Promise promise) {
+    public void setMode(final int mode, @Nullable final String initialDevice, final Promise promise) {
         if (mode != DEFAULT && mode != AUDIO_CALL && mode != VIDEO_CALL) {
             promise.reject("setMode", "Invalid audio mode " + mode);
             return;
@@ -306,6 +311,14 @@ class AudioModeModule extends ReactContextBaseJavaModule {
             @Override
             public void run() {
                 boolean success;
+
+                if (initialDevice != null) {
+                    if (availableDevices.contains(initialDevice)) {
+                        userSelectedDevice = initialDevice;
+                    } else {
+                        CometChatLogger.w(TAG , " Initial audio device not available: " + initialDevice);
+                    }
+                }
 
                 try {
                     success = updateAudioRoute(mode, false);
@@ -441,6 +454,9 @@ class AudioModeModule extends ReactContextBaseJavaModule {
      * @param devices The new devices list.
      */
     void replaceDevices(Set<String> devices) {
+        if (devices.equals(availableDevices)) {
+            return;
+        }
         availableDevices = devices;
         resetSelectedDevice();
     }

@@ -1,6 +1,6 @@
 {
   "name": "com.cometchat.calls.sampleapp.ringing.reactnative",
-  "version": "5.1.1",
+  "version": "5.2.0",
   "private": true,
   "scripts": {
     "android": "react-native run-android",
@@ -11,7 +11,7 @@
     "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json}\""
   },
   "dependencies": {
-    "@cometchat/calls-sdk-react-native": "5.1.1",
+    "@cometchat/calls-sdk-react-native": "5.2.0",
     "@cometchat/chat-sdk-react-native": "^4.1.0",
     "@cometchat/push-notifications-react-native": "^2.0.0",
     "@cometchat/push-notifications-voip-react-native": "^2.0.0",

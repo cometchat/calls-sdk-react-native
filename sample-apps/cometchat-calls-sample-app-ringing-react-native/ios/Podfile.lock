@@ -1,5 +1,5 @@
 PODS:
-  - cometchat-calls-sdk-react-native (5.1.1):
+  - cometchat-calls-sdk-react-native (5.2.0):
     - React-Core
     - react-native-webrtc
   - FBLazyVector (0.84.0)
@@ -2216,7 +2216,7 @@ EXTERNAL SOURCES:
     :path: "../node_modules/react-native/ReactCommon/yoga"
 
 SPEC CHECKSUMS:
-  cometchat-calls-sdk-react-native: 667f86a19f356e98a2cfa904629911c7e2ac19fb
+  cometchat-calls-sdk-react-native: c1f8a868b874c7cd6210222c45125d9258c328d2
   FBLazyVector: c12d2108050e27952983d565a232f6f7b1ad5e69
   hermes-engine: 3e4a5b51523fd758a112eaab6671666698268ef6
   JitsiWebRTC: a8ac2b2b54c523fb156016de4ab86b6666dc99d9

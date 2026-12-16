@@ -52,9 +52,11 @@ static NSString * const kDeviceTypeUnknown    = @"UNKNOWN";
     JitsiMeetAudioMode activeMode;
     RTCAudioSessionConfiguration *defaultConfig;
     RTCAudioSessionConfiguration *audioCallConfig;
+    RTCAudioSessionConfiguration *audioCallSpeakerConfig;
     RTCAudioSessionConfiguration *videoCallConfig;
     RTCAudioSessionConfiguration *earpieceConfig;
     BOOL forceSpeaker;
+    BOOL startOnSpeaker;
     BOOL forceEarpiece;
     BOOL isSpeakerOn;
     BOOL isEarpieceOn;
@@ -98,6 +100,11 @@ RCT_EXPORT_MODULE();
         audioCallConfig.categoryOptions = AVAudioSessionCategoryOptionAllowBluetooth | AVAudioSessionCategoryOptionAllowBluetoothA2DP;
         audioCallConfig.mode = AVAudioSessionModeVoiceChat;
 
+        audioCallSpeakerConfig = [[RTCAudioSessionConfiguration alloc] init];
+        audioCallSpeakerConfig.category = audioCallConfig.category;
+        audioCallSpeakerConfig.categoryOptions = audioCallConfig.categoryOptions | AVAudioSessionCategoryOptionDefaultToSpeaker;
+        audioCallSpeakerConfig.mode = audioCallConfig.mode;
+
         videoCallConfig = [[RTCAudioSessionConfiguration alloc] init];
         videoCallConfig.category = AVAudioSessionCategoryPlayAndRecord;
         videoCallConfig.categoryOptions = AVAudioSessionCategoryOptionAllowBluetooth | AVAudioSessionCategoryOptionAllowBluetoothA2DP;
@@ -121,6 +128,7 @@ RCT_EXPORT_MODULE();
         earpieceConfig.mode = AVAudioSessionModeVoiceChat;
 
         forceSpeaker = NO;
+        startOnSpeaker = NO;
         forceEarpiece = NO;
         isSpeakerOn = NO;
         isEarpieceOn = NO;
@@ -141,6 +149,13 @@ RCT_EXPORT_MODULE();
                        error:(NSError * _Nullable *)outError {
     RTCAudioSession *session = CometChatAudioSession.rtcAudioSession;
 
+    if (config != defaultConfig) {
+        RTCAudioSessionConfiguration *webRTCConfig = [RTCAudioSessionConfiguration webRTCConfiguration];
+        webRTCConfig.category = config.category;
+        webRTCConfig.categoryOptions = config.categoryOptions;
+        webRTCConfig.mode = config.mode;
+    }
+
     return [session setConfiguration:config error:outError];
 }
 
@@ -158,12 +173,10 @@ RCT_EXPORT_MODULE();
 #pragma mark - Exported methods
 
 RCT_EXPORT_METHOD(setMode:(int)mode
+                  initialDevice:(nullable NSString *)initialDevice
                   resolve:(RCTPromiseResolveBlock)resolve
                    reject:(RCTPromiseRejectBlock)reject) {
-    RTCAudioSessionConfiguration *config = [self configForMode:mode];
-    NSError *error;
-
-    if (config == nil) {
+    if (mode != kAudioModeDefault && mode != kAudioModeAudioCall && mode != kAudioModeVideoCall) {
         reject(@"setMode", @"Invalid mode", nil);
         return;
     }
@@ -171,17 +184,41 @@ RCT_EXPORT_METHOD(setMode:(int)mode
     // Reset.
     if (mode == kAudioModeDefault) {
         forceSpeaker = NO;
+        startOnSpeaker = NO;
+        forceEarpiece = NO;
+    } else if (initialDevice != nil) {
+        forceSpeaker = [initialDevice isEqualToString:kDeviceTypeSpeaker];
+        startOnSpeaker = forceSpeaker;
+        forceEarpiece = [initialDevice isEqualToString:kDeviceTypeEarpiece];
+    }
+    if (mode == kAudioModeVideoCall) {
         forceEarpiece = NO;
     }
 
     activeMode = mode;
 
-    if ([self setConfig:config error:&error]) {
+    RTCAudioSessionConfiguration *config = [self configForMode:mode];
+    RTCAudioSession *session = CometChatAudioSession.rtcAudioSession;
+    NSError *error = nil;
+
+    [session lockForConfiguration];
+    BOOL success = [self setConfigWithoutLock:config error:&error];
+    if (success && mode != kAudioModeDefault && initialDevice != nil && !forceSpeaker) {
+        AVAudioSessionPortDescription *port = [self availableInputOfType:initialDevice];
+        if (port != nil) {
+            [session setPreferredInput:port error:nil];
+        } else {
+            RCTLogInfo(@"[AudioMode] Initial audio device not available: %@", initialDevice);
+        }
+    }
+    [session unlockForConfiguration];
+
+    if (success) {
         resolve(nil);
     } else {
         reject(@"setMode", error.localizedDescription, error);
     }
-    
+
     [self notifyDevicesChanged];
 }
 
@@ -269,6 +306,7 @@ RCT_EXPORT_METHOD(updateDeviceList) {
             case AVAudioSessionRouteChangeReasonOldDeviceUnavailable:
                 // If the device list changed, reset our overrides.
                 self->forceSpeaker = NO;
+                self->startOnSpeaker = NO;
                 self->forceEarpiece = NO;
                 break;
             case AVAudioSessionRouteChangeReasonCategoryChange:
@@ -305,7 +343,7 @@ RCT_EXPORT_METHOD(updateDeviceList) {
 
     switch (mode) {
         case kAudioModeAudioCall:
-            return audioCallConfig;
+            return startOnSpeaker ? audioCallSpeakerConfig : audioCallConfig;
         case kAudioModeDefault:
             return defaultConfig;
         case kAudioModeVideoCall:
@@ -313,6 +351,15 @@ RCT_EXPORT_METHOD(updateDeviceList) {
         default:
             return nil;
     }
+}
+
+- (AVAudioSessionPortDescription *)availableInputOfType:(NSString *)type {
+    for (AVAudioSessionPortDescription *portDesc in [AVAudioSession sharedInstance].availableInputs) {
+        if ([[self portTypeToString:portDesc.portType] isEqualToString:type]) {
+            return portDesc;
+        }
+    }
+    return nil;
 }
 
 // Here we convert input and output port types into a single type.
